@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sagredo - 物理の視点切り替えアプリ</title>
+  <meta name="description" content="物理の問題文と現象を「生徒の目（日常の世界）」と「物理の先生の目（理想の世界）」の間でシームレスに切り替えられるインタラクティブ学習Webアプリ（全12単元）">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231D3557'/%3E%3Cpath d='M5 24C9.5 10 19 8 27 20' fill='none' stroke='%23FFF' stroke-width='2.5' stroke-linecap='round'/%3E%3Ccircle cx='16.5' cy='11.5' r='2.5' fill='%23FFF'/%3E%3Cpath d='M16.5 15.5v7' stroke='%23F87171' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+
+  <!-- Fonts: Clean Japanese Sans + Scientific Serif for Math -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&family=STIX+Two+Text:ital,wght@0,500;1,500;1,600&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS (CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans JP"', '"Hiragino Kaku Gothic ProN"', '"Yu Gothic"', 'sans-serif'],
+            display: ['"Plus Jakarta Sans"', '"Noto Sans JP"', 'sans-serif'],
+            math: ['"STIX Two Text"', 'Georgia', 'serif'],
+          },
+          colors: {
+            paper: '#F7F8FA',
+            navy: {
+              DEFAULT: '#16243D',
+              soft: '#1D3557',
+              muted: '#5A677D',
+            },
+            vermilion: '#D9483B',
+            cobalt: '#2563EB',
+            amberwarm: '#C97B2B',
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Custom Styles -->
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="min-h-[100dvh] lg:h-[100dvh] flex flex-col bg-paper text-navy selection:bg-blue-100">
+
+  <!-- 1. Header -->
+  <header class="shrink-0 bg-white/95 backdrop-blur-sm border-b border-slate-200/80 z-30">
+    <div class="max-w-5xl mx-auto px-3 sm:px-5 h-13 sm:h-14 flex items-center justify-between gap-2 sm:gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-navy-soft text-white flex items-center justify-center shrink-0 shadow-sm" aria-hidden="true">
+          <svg class="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 18C6.5 7 14 5 21 15" />
+            <circle cx="12.5" cy="8.5" r="2" fill="currentColor" stroke="none" />
+            <path d="M12.5 11.5v5.5" stroke="#F87171" stroke-width="2" />
+          </svg>
+        </div>
+        <div class="flex items-baseline gap-2 min-w-0">
+          <h1 class="font-display font-bold text-base sm:text-lg tracking-tight text-navy leading-none">Sagredo</h1>
+          <span class="text-[11px] font-medium text-slate-400 hidden md:inline truncate">サグレド — 物理の視点切り替え（全12単元）</span>
+        </div>
+      </div>
+
+      <!-- Unit Navigation & Selector Menu -->
+      <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        <button
+          type="button"
+          id="btn-prev-unit"
+          title="前の単元へ"
+          aria-label="前の単元へ"
+          class="hidden sm:inline-flex items-center justify-center w-8 h-8 rounded-lg bg-slate-50 hover:bg-slate-100 disabled:opacity-35 disabled:pointer-events-none border border-slate-200/90 text-slate-600 transition-colors"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+            <path fill-rule="evenodd" d="M12.79 5.23a.75.75 0 01-.02 1.06L8.832 10l3.938 3.71a.75.75 0 11-1.04 1.08l-4.5-4.25a.75.75 0 010-1.08l4.5-4.25a.75.75 0 011.06.02z" clip-rule="evenodd" />
+          </svg>
+        </button>
+
+        <div class="relative shrink-0" id="unit-menu-root">
+          <button
+            type="button"
+            id="unit-menu-trigger"
+            aria-haspopup="listbox"
+            aria-expanded="false"
+            aria-controls="unit-menu-list"
+            class="inline-flex items-center gap-1.5 sm:gap-2 pl-2.5 sm:pl-3 pr-2 sm:pr-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200/90 text-xs sm:text-sm font-medium text-navy transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-soft/30 max-w-[230px] sm:max-w-none"
+          >
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 hidden sm:inline">単元</span>
+            <span id="current-unit-label" class="font-semibold text-navy truncate">1-1. 変位と移動距離</span>
+            <svg id="unit-menu-chevron" class="w-4 h-4 text-slate-500 shrink-0 transition-transform duration-150" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+              <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+            </svg>
+          </button>
+
+          <div
+            id="unit-menu-list"
+            role="listbox"
+            data-open="false"
+            aria-label="単元を選択"
+            class="unit-menu-panel absolute right-0 mt-1.5 w-72 sm:w-80 max-h-[72vh] overflow-y-auto rounded-xl bg-white border border-slate-200 shadow-lg shadow-slate-900/10 py-1.5 z-40"
+          >
+            <!-- Dynamically populated by js/app.js from registry.js -->
+          </div>
+        </div>
+
+        <button
+          type="button"
+          id="btn-next-unit"
+          title="次の単元へ"
+          aria-label="次の単元へ"
+          class="hidden sm:inline-flex items-center justify-center w-8 h-8 rounded-lg bg-slate-50 hover:bg-slate-100 disabled:opacity-35 disabled:pointer-events-none border border-slate-200/90 text-slate-600 transition-colors"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+            <path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace Container -->
+  <main class="flex-1 min-h-0 w-full max-w-5xl mx-auto px-3 sm:px-5 py-2.5 sm:py-3.5 flex flex-col gap-2.5 sm:gap-3">
+
+    <!-- 2. Problem Statement Area (Top) -->
+    <section aria-label="問題文" class="shrink-0 bg-white rounded-xl border border-slate-200/90 shadow-xs px-4 sm:px-5 pt-2.5 pb-3.5 sm:pt-3 sm:pb-4">
+      <div class="flex items-center justify-between gap-2 flex-wrap mb-1">
+        <div class="flex items-center gap-2">
+          <span class="text-[11px] font-semibold tracking-wider text-slate-400">問題文</span>
+          <span class="text-slate-200" aria-hidden="true">|</span>
+          <span id="problem-unit-subtitle" class="text-[11px] font-medium text-slate-500"></span>
+        </div>
+        <div class="flex items-center gap-1.5 flex-wrap justify-end">
+          <span
+            id="problem-essence-badge"
+            class="hidden text-[10.5px] sm:text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-red-50/90 text-vermilion border border-red-200/80 transition-opacity duration-150"
+          ></span>
+          <span
+            id="problem-lens-badge"
+            class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amberwarm border border-amber-200/70 transition-colors"
+          >
+            日常の読み方
+          </span>
+        </div>
+      </div>
+      <div id="problem-statement" class="problem-body text-[15px] sm:text-[17px] font-medium text-navy relative">
+        <!-- Dynamically rendered by js/app.js -->
+      </div>
+    </section>
+
+    <!-- 3. Simulation Area (Center, Main) -->
+    <section aria-label="物理シミュレーション" class="shrink-0 sm:shrink sm:flex-1 sm:min-h-0 bg-white rounded-xl border border-slate-200/90 shadow-xs flex flex-col overflow-hidden">
+      <!-- Mobile-only Unit Overlay Strip (prevents canvas overlap on small screens) -->
+      <div id="unit-overlay-mobile" class="hidden sm:hidden shrink-0 border-b border-slate-200/80 bg-slate-50/70 px-3 py-2"></div>
+
+      <!-- Canvas Stage -->
+      <div id="canvas-stage" class="relative shrink-0 sm:shrink h-[265px] min-h-[260px] sm:h-auto sm:flex-1 sm:min-h-[240px] w-full overflow-hidden bg-white select-none">
+        <canvas id="sim-canvas" aria-label="物理現象のシミュレーション画面"></canvas>
+
+        <!-- Dynamic Subtle Caption (Top-Left, non-conversational observation) -->
+        <div
+          id="sim-caption-wrap"
+          class="pointer-events-none absolute top-2.5 left-3 right-3 sm:right-auto sm:max-w-[640px] transition-opacity duration-150 opacity-0"
+        >
+          <div id="sim-caption" class="inline-block leading-snug text-[11px] sm:text-xs font-semibold px-2.5 py-1 rounded-lg backdrop-blur-sm border shadow-xs"></div>
+        </div>
+
+        <!-- Teacher's Eye Legend (Top-Right, fades in with lens when unit has no rich overlay active) -->
+        <div
+          id="sim-legend"
+          class="pointer-events-none absolute top-2.5 right-3 hidden sm:flex flex-col gap-1 px-2.5 py-1.5 rounded-lg bg-white/88 backdrop-blur-sm border border-slate-200/80 shadow-xs text-[11px] font-medium text-slate-600"
+          style="opacity: 0;"
+        >
+          <!-- Dynamically populated from unit.legend / unit.getLegend -->
+        </div>
+
+        <!-- Desktop Unit Rich Overlay Slot (Top-Right, e.g., Color-Linked Unified Formula Card) -->
+        <div
+          id="unit-overlay-topright"
+          class="pointer-events-none absolute top-2.5 right-3 hidden sm:block max-w-[330px] transition-opacity duration-150"
+          style="opacity: 0;"
+        ></div>
+
+        <!-- Subtle Scrub Hint (Top-Right at low lens, fades out as Teacher's Eye legend enters or once dragged) -->
+        <div
+          id="drag-hint"
+          class="pointer-events-none absolute top-2.5 right-3 text-[10.5px] font-medium text-slate-500/90 bg-white/80 backdrop-blur-xs px-2 py-0.5 rounded-md border border-slate-200/70 transition-opacity duration-300"
+        >
+          画面をドラッグして時間を操作
+        </div>
+      </div>
+
+      <!-- Playback & Key Point Controls Bar -->
+      <div class="shrink-0 border-t border-slate-200/80 bg-slate-50/70 px-3 sm:px-4 py-2 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+        <!-- Buttons Row -->
+        <div class="flex items-center justify-between sm:justify-start gap-1.5 flex-wrap">
+          <div class="flex items-center gap-1.5">
+            <!-- Play / Pause -->
+            <button
+              type="button"
+              id="btn-play-pause"
+              class="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg bg-navy-soft hover:bg-navy text-white text-xs font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-soft/40 min-w-[84px]"
+            >
+              <svg id="icon-play" class="w-3.5 h-3.5 hidden" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z" />
+              </svg>
+              <svg id="icon-pause" class="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <path d="M5.75 3a.75.75 0 00-.75.75v12.5c0 .414.336.75.75.75h1.5a.75.75 0 00.75-.75V3.75A.75.75 0 007.25 3h-1.5zM12.75 3a.75.75 0 00-.75.75v12.5c0 .414.336.75.75.75h1.5a.75.75 0 00.75-.75V3.75a.75.75 0 00-.75-.75h-1.5z" />
+              </svg>
+              <span id="label-play-pause">一時停止</span>
+            </button>
+
+            <!-- Slow Motion -->
+            <button
+              type="button"
+              id="btn-slow"
+              aria-pressed="false"
+              class="inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded-lg bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-xs font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-soft/30"
+              title="スロー再生（0.35倍速）"
+            >
+              <svg class="w-3.5 h-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="10" cy="10" r="7" />
+                <path d="M10 6.5V10l2.5 1.5" />
+              </svg>
+              <span>スロー</span>
+            </button>
+
+            <!-- Reset -->
+            <button
+              type="button"
+              id="btn-reset"
+              class="inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded-lg bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-xs font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-soft/30"
+              title="最初に戻す"
+            >
+              <svg class="w-3.5 h-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 10a6 6 0 101.76-4.24L4 7.5" />
+                <path d="M4 3.5v4h4" />
+              </svg>
+              <span class="hidden xs:inline sm:inline">リセット</span>
+            </button>
+          </div>
+
+          <!-- Unit-Specific Key Point Buttons -->
+          <div id="keypoint-buttons" class="flex items-center gap-1.5">
+            <!-- Dynamically populated from unit.keyPoints -->
+          </div>
+
+          <!-- Optional Unit Parameter Panel Toggle -->
+          <button
+            type="button"
+            id="btn-param-toggle"
+            aria-expanded="false"
+            class="hidden inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded-lg bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-xs font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cobalt/30"
+          >
+            <svg class="w-3.5 h-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 6h12M4 14h12" />
+              <circle cx="8" cy="6" r="2" fill="currentColor" />
+              <circle cx="13" cy="14" r="2" fill="currentColor" />
+            </svg>
+            <span id="label-param-toggle">条件操作</span>
+          </button>
+        </div>
+
+        <!-- Time Seek Bar -->
+        <div class="flex-1 flex items-center gap-2.5 min-w-[150px]">
+          <div class="relative flex-1 flex items-center">
+            <input
+              type="range"
+              id="time-slider"
+              min="0"
+              max="1000"
+              value="0"
+              step="1"
+              aria-label="時刻シークバー"
+              class="time-range relative z-10"
+            />
+            <!-- Key point marker ticks along seek bar -->
+            <div id="time-keypoint-markers" class="pointer-events-none absolute inset-x-[7px] top-1/2 -translate-y-1/2 h-3 z-0"></div>
+          </div>
+          <div class="shrink-0 font-display text-[11px] font-semibold tabular-nums text-slate-500 min-w-[66px] text-right">
+            <span class="math-var text-slate-400 mr-0.5">t</span>=<span id="time-readout" class="ml-0.5 text-navy">0.00</span><span class="text-slate-400 ml-0.5">s</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Optional Collapsible Unit Parameter Panel -->
+      <div id="unit-param-panel" class="hidden shrink-0 border-t border-slate-200/80 bg-white px-3 sm:px-4 py-2.5"></div>
+    </section>
+
+    <!-- 4. Perspective Switcher Slider (Bottom, Hero Control — supports 2 or 3+ stages per unit) -->
+    <section aria-label="視点切り替えスライダー" class="shrink-0 bg-white rounded-xl border border-slate-200/90 shadow-xs px-3.5 sm:px-5 py-2.5 sm:py-3">
+      <div class="flex items-center justify-between gap-2 mb-1">
+        <span class="text-[11px] font-semibold tracking-wider text-slate-400">視点の切り替え</span>
+        <div class="inline-flex items-center gap-1.5 text-xs font-display font-bold tabular-nums text-navy">
+          <span id="lens-mode-text" class="font-sans text-[11px] font-semibold text-amberwarm">生徒の目</span>
+          <span class="text-slate-300" aria-hidden="true">·</span>
+          <span id="lens-percent" class="min-w-[40px] text-right">0%</span>
+        </div>
+      </div>
+
+      <!-- Full-width Continuous Slider with Dynamic Stage Ticks -->
+      <div class="relative flex flex-col justify-center mb-2">
+        <input
+          type="range"
+          id="lens-slider"
+          min="0"
+          max="100"
+          step="0.5"
+          value="0"
+          aria-label="視点切り替えスライダー"
+          class="lens-range relative z-10"
+        />
+        <div id="lens-ticks" class="flex items-center justify-between px-1 -mt-1 pointer-events-none select-none text-[9.5px] font-display font-semibold text-slate-400">
+          <!-- Populated by js/app.js -->
+        </div>
+      </div>
+
+      <!-- Dynamic Stage Snap Buttons (2 or 3 columns depending on unit.perspectives) -->
+      <div id="lens-snap-buttons" class="grid grid-cols-2 gap-1.5 sm:gap-2.5">
+        <!-- Populated by js/app.js -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Core Engine & Unit Registry -->
+  <script src="js/app.js"></script>
+  <script src="js/units/registry.js"></script>
+
+  <!-- Chapter 1: 運動の表し方 -->
+  <script src="js/units/u1_1_displacement.js"></script>
+  <script src="js/units/u1_2_uniform_motion.js"></script>
+  <script src="js/units/u1_3_acceleration.js"></script>
+  <script src="js/units/u1_4_uatm_unify.js"></script>
+  <script src="js/units/u1_5_relative_vel.js"></script>
+  <script src="js/units/u1_6_projectile.js"></script>
+
+  <!-- Chapter 2: 力と運動の法則 -->
+  <script src="js/units/u2_1_mass_weight.js"></script>
+  <script src="js/units/u2_2_finding_forces.js"></script>
+  <script src="js/units/u2_3_action_reaction.js"></script>
+  <script src="js/units/u2_4_inclined_plane.js"></script>
+  <script src="js/units/u2_5_friction.js"></script>
+  <script src="js/units/u2_6_two_bodies.js"></script>
+</body>
+</html>
