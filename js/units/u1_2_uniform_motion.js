@@ -293,12 +293,13 @@
       ctx.globalAlpha = teacherAlpha;
 
       // Balanced vertical forces: Gravity mg (down) & Normal force N (up)
-      var vertLen = 40;
+      var vertLen = vp.isNarrow ? 32 : 38;
+      var nTipY = bcY - vertLen;
       D.arrow(ctx, bx, bcY, bx, bcY + vertLen, { color: '#D9483B', lineWidth: 2.4, headLen: 9, headWidth: 6 });
       D.mathLabel(ctx, 'mg', '', bx - 8, bcY + vertLen * 0.72, { color: '#C83226', size: 12.5, align: 'right' });
 
-      D.arrow(ctx, bx, bcY, bx, bcY - vertLen, { color: '#0F766E', lineWidth: 2.4, headLen: 9, headWidth: 6 });
-      D.mathLabel(ctx, 'N', '', bx - 8, bcY - vertLen * 0.75, { color: '#0F766E', size: 12.5, align: 'right' });
+      D.arrow(ctx, bx, bcY, bx, nTipY, { color: '#0F766E', lineWidth: 2.4, headLen: 9, headWidth: 6 });
+      D.mathLabel(ctx, 'N', '', bx - 8, bcY - vertLen * 0.72, { color: '#0F766E', size: 12.5, align: 'right' });
 
       // Horizontal pushing force ONLY while hand is touching!
       if (phys.fPush > 0) {
@@ -322,17 +323,41 @@
         D.mathLabel(ctx, 'f', '', bx - 44, floorY - 14, { color: '#C83226', size: 12, align: 'right', suffix: '（動摩擦）' });
       }
 
-      // Velocity arrow v (drawn cleanly ABOVE block so students never confuse velocity with force!)
+      // Velocity arrow v: placed in an independent upper band with generous clearance above N's tip
       if (phys.v > 0.25) {
-        var vLen = phys.v * 5.8;
-        var vy = floorY - blockH - 22;
+        var vLen = phys.v * (vp.isNarrow ? 5.0 : 5.8);
+        var vClearance = vp.isNarrow ? 30 : 38;
+        var vy = Math.max(vp.isNarrow ? 48 : 54, nTipY - vClearance);
+
+        // Independent cobalt origin dot so v is visibly detached from the tip of N
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(bx, vy, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#2563EB';
+        ctx.beginPath();
+        ctx.arc(bx, vy, 2.7, 0, Math.PI * 2);
+        ctx.fill();
+
         D.arrow(ctx, bx, vy, bx + vLen, vy, { color: '#2563EB', lineWidth: 2.6, headLen: 9, headWidth: 6 });
-        D.mathLabel(ctx, 'v', '', bx + vLen + 6, vy, {
-          color: '#1D4ED8',
-          size: 13,
-          align: 'left',
-          suffix: ' = ' + phys.v.toFixed(1) + ' m/s'
-        });
+
+        var vSuffix = ' = ' + phys.v.toFixed(1) + ' m/s';
+        var nearRightEdge = (bx + vLen + 88) > (width - 8);
+        if (nearRightEdge) {
+          D.mathLabel(ctx, 'v', '', bx + vLen * 0.5, vy - 14, {
+            color: '#1D4ED8',
+            size: 12.5,
+            align: 'center',
+            suffix: vSuffix
+          });
+        } else {
+          D.mathLabel(ctx, 'v', '', bx + vLen + 7, vy, {
+            color: '#1D4ED8',
+            size: 13,
+            align: 'left',
+            suffix: vSuffix
+          });
+        }
       }
 
       // Explicit "水平方向の力 = 0" indicator after release in ideal frictionless mode!

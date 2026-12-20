@@ -2,6 +2,12 @@
  * Unit 2-2: 力の見つけ方（Systematic Force Finding: Gravity + Contact Scan）
  * 生徒の目（0%）：接触力を見落としたり、空中のボールに「投げた力」を描き足してしまう
  * 物理の先生の目（100%）：「ステップ1：重力 mg → ステップ2：物体の輪郭をスキャンして触れているものだけ数える！」を視覚的に実演
+ *
+ * 収録する全4場面はいずれも物理的な力のつり合い・運動法則に矛盾のない設定：
+ *   1. なめらかな斜面＋斜面上方の支柱と平行な糸で静止（重力 mg・張力 T = mg sinθ・垂直抗力 N = mg cosθ）
+ *   2. 水平な床の上で静止（重力 mg・垂直抗力 N = mg）
+ *   3. 天井から糸で吊るされて静止（重力 mg・張力 T = mg）
+ *   4. 空中のボール（接触点 0 → 重力 mg のみ）
  */
 (function (Sagredo) {
   'use strict';
@@ -10,59 +16,49 @@
   var M = Sagredo.math;
   var D = Sagredo.draw;
 
-  var T_TOTAL = 3.0; // Timeline sweeps a contact-scanning laser around the object's boundary!
+  var T_TOTAL = 3.0;
+  var SLOPE_DEG = 32;
+  var SLOPE_RAD = (SLOPE_DEG * Math.PI) / 180;
+
   var SCENARIOS = [
     {
-      id: 'floor-string',
-      label: '床＋糸で引く',
-      desc: '床の上で糸に引かれて静止',
+      id: 'slope-string',
+      label: '斜面＋糸で支える',
+      desc: 'なめらかな斜面上で、上方の支柱と平行な糸につながれて静止',
+      type: 'slope-string',
       contacts: [
-        { name: '床', force: '垂直抗力 N', color: '#0F766E', angle: -Math.PI / 2, side: 'bottom', label: 'N' },
-        { name: '糸', force: '張力 T',     color: '#2563EB', angle: 0,           side: 'right',  label: 'T' },
-        { name: '床（摩擦）', force: '静止摩擦力 f', color: '#7C3AED', angle: Math.PI, side: 'bottom-left', label: 'f' }
-      ],
-      hasFloor: true,
-      hasStringRight: true,
-      hasStringTop: false,
-      inAir: false
+        { name: '糸',   force: '張力 T',     color: '#2563EB', side: 'slope-right',  label: 'T', revealAt: 0.48 },
+        { name: '斜面', force: '垂直抗力 N', color: '#0F766E', side: 'slope-bottom', label: 'N', revealAt: 0.73 }
+      ]
     },
     {
       id: 'floor-rest',
       label: '床の上で静止',
-      desc: '机の上に置かれた箱',
+      desc: '水平な床の上に置かれた箱',
+      type: 'floor-rest',
       contacts: [
-        { name: '床', force: '垂直抗力 N', color: '#0F766E', angle: -Math.PI / 2, side: 'bottom', label: 'N' }
-      ],
-      hasFloor: true,
-      hasStringRight: false,
-      hasStringTop: false,
-      inAir: false
+        { name: '床', force: '垂直抗力 N', color: '#0F766E', side: 'bottom', label: 'N', revealAt: 0.73 }
+      ]
     },
     {
       id: 'hanging',
       label: '糸で吊るす',
       desc: '天井から糸で吊るされたおもり',
+      type: 'hanging',
       contacts: [
-        { name: '糸', force: '張力 T', color: '#2563EB', angle: -Math.PI / 2, side: 'top', label: 'T' }
-      ],
-      hasFloor: false,
-      hasStringRight: false,
-      hasStringTop: true,
-      inAir: false
+        { name: '糸', force: '張力 T', color: '#2563EB', side: 'top', label: 'T', revealAt: 0.23 }
+      ]
     },
     {
       id: 'thrown-air',
       label: '空中のボール（接触0!）',
       desc: '手を離れて空中を飛ぶボール',
-      contacts: [],
-      hasFloor: false,
-      hasStringRight: false,
-      hasStringTop: false,
-      inAir: true
+      type: 'thrown-air',
+      contacts: []
     }
   ];
 
-  var params = { scenarioId: 'floor-string' };
+  var params = { scenarioId: 'slope-string' };
   var coreApi = null;
   var ui = { btns: [] };
 
@@ -75,42 +71,131 @@
 
   function computeState(t) {
     var ct = M.clamp(t, 0, T_TOTAL);
-    // 0 -> 0.8s: gravity phase; 0.8 -> 2.4s: perimeter contact scan (0..2π); 2.4 -> 3.0s: complete summary
-    var scanProgress = M.clamp((ct - 0.7) / 1.7, 0, 1);
+    // 0 -> 0.65s: gravity step; 0.65 -> 2.45s: full 2π clockwise perimeter scan starting from left (-π)
+    //   left (-π) -> top (-π/2, p=0.25) -> right (0, p=0.50) -> bottom (+π/2, p=0.75) -> left (+π, p=1.0)
+    var scanProgress = M.clamp((ct - 0.65) / 1.80, 0, 1);
     return {
       t: ct,
       scanProgress: scanProgress,
-      scanAngle: -Math.PI / 2 + scanProgress * Math.PI * 2,
+      scanAngle: -Math.PI + scanProgress * Math.PI * 2,
       isComplete: ct >= 2.35
     };
   }
 
   function render(ctx, width, height, phys, lens) {
     var sc = getScenario();
-    var isNarrow = width < 520;
+    var isNarrow = width < 560;
     var everydayAlpha = 1 - M.smoothstep(0.08, 0.72, lens);
     var teacherAlpha = M.smoothstep(0.24, 0.85, lens);
 
-    var cx = width * (isNarrow ? 0.48 : 0.42);
-    var cy = height * 0.54;
-    var bw = isNarrow ? 54 : 68;
-    var bh = isNarrow ? 44 : 52;
+    var isSlope = sc.type === 'slope-string';
+    var isAir = sc.type === 'thrown-air';
+
+    var cx = width * (isNarrow ? 0.46 : 0.36);
+    var cy = height * (isSlope ? 0.56 : 0.54);
+    var bw = isNarrow ? 50 : 62;
+    var bh = isNarrow ? 38 : 46;
     var floorY = cy + bh / 2;
 
-    // 1. Scene Backdrop (Floor / Wall / Ceiling / Sky)
+    var cosT = Math.cos(SLOPE_RAD);
+    var sinT = Math.sin(SLOPE_RAD);
+
+    // 1. Scene Backdrop
     ctx.save();
     if (everydayAlpha > 0.01) {
       ctx.globalAlpha = everydayAlpha;
       var sky = ctx.createLinearGradient(0, 0, 0, height);
-      sky.addColorStop(0, sc.inAir ? '#EBF4FC' : '#F6F8FB');
+      sky.addColorStop(0, isAir ? '#EBF4FC' : '#F6F8FB');
       sky.addColorStop(1, '#FFFFFF');
       ctx.fillStyle = sky;
       ctx.fillRect(0, 0, width, height);
       ctx.globalAlpha = 1;
     }
 
-    // Floor
-    if (sc.hasFloor) {
+    // 1a. Smooth Inclined Plane + Upper Post + Parallel Taut String
+    if (isSlope) {
+      // Slope surface passes through bottom center of tilted block: (sx0, sy0)
+      var sx0 = cx + (bh / 2) * sinT;
+      var sy0 = cy + (bh / 2) * cosT;
+
+      var downDist = isNarrow ? 115 : 140;
+      var upDist = isNarrow ? 105 : 128;
+
+      var botX = sx0 - cosT * downDist;
+      var botY = sy0 + sinT * downDist;
+      var topX = sx0 + cosT * upDist;
+      var topY = sy0 - sinT * upDist;
+
+      // Clamp triangle base cleanly inside canvas
+      var baseFloorY = Math.min(height - 20, botY);
+      var tBot = (baseFloorY - sy0) / sinT;
+      botX = sx0 - cosT * tBot;
+      botY = baseFloorY;
+
+      // Ground horizontal line under wedge
+      ctx.strokeStyle = '#94A3B8';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(20, baseFloorY);
+      ctx.lineTo(Math.min(width - 20, topX + 36), baseFloorY);
+      ctx.stroke();
+
+      // Inclined wedge fill & outline
+      ctx.fillStyle = M.mixRGB([236, 229, 215], [241, 245, 249], teacherAlpha);
+      ctx.strokeStyle = '#64748B';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(botX, botY);
+      ctx.lineTo(topX, topY);
+      ctx.lineTo(topX, baseFloorY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Upper support post perpendicular to slope at upper end
+      var postBaseX = sx0 + cosT * (upDist - 12);
+      var postBaseY = sy0 - sinT * (upDist - 12);
+      var postH = bh * 0.92;
+      var postTopX = postBaseX - sinT * postH;
+      var postTopY = postBaseY - cosT * postH;
+
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(postBaseX, postBaseY);
+      ctx.lineTo(postTopX, postTopY);
+      ctx.stroke();
+      ctx.lineCap = 'butt';
+
+      // Taut string parallel to the slope from upper-right face of block to post
+      var strStartX = cx + (bw / 2) * cosT;
+      var strStartY = cy - (bw / 2) * sinT;
+      var strEndX = postBaseX - sinT * (bh / 2);
+      var strEndY = postBaseY - cosT * (bh / 2);
+
+      ctx.strokeStyle = '#1E293B';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(strStartX, strStartY);
+      ctx.lineTo(strEndX, strEndY);
+      ctx.stroke();
+
+      // Anchor knot dot on post
+      ctx.fillStyle = '#1E293B';
+      ctx.beginPath();
+      ctx.arc(strEndX, strEndY, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Small "なめらかな斜面" caption near lower wedge
+      ctx.fillStyle = '#64748B';
+      ctx.font = '600 10px "Noto Sans JP", sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('なめらかな斜面（摩擦なし）', topX - 8, baseFloorY - 8);
+    }
+
+    // 1b. Horizontal Floor
+    if (sc.type === 'floor-rest') {
       ctx.fillStyle = M.mixRGB([236, 229, 215], [241, 245, 249], teacherAlpha);
       ctx.fillRect(24, floorY, width - 48, height - floorY - 12);
       ctx.strokeStyle = '#64748B';
@@ -121,8 +206,8 @@
       ctx.stroke();
     }
 
-    // Ceiling & top string
-    if (sc.hasStringTop) {
+    // 1c. Ceiling & Vertical String
+    if (sc.type === 'hanging') {
       var ceilY = 44;
       ctx.strokeStyle = '#64748B';
       ctx.lineWidth = 2.5;
@@ -131,35 +216,25 @@
       ctx.lineTo(cx + 50, ceilY);
       ctx.stroke();
 
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 2;
+      // Ceiling hatch ticks
+      ctx.lineWidth = 1.1;
+      for (var hx = cx - 44; hx <= cx + 44; hx += 11) {
+        ctx.beginPath();
+        ctx.moveTo(hx, ceilY);
+        ctx.lineTo(hx + 6, ceilY - 7);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = '#1E293B';
+      ctx.lineWidth = 2.1;
       ctx.beginPath();
       ctx.moveTo(cx, ceilY);
       ctx.lineTo(cx, cy - bh / 2);
       ctx.stroke();
     }
 
-    // Right wall & horizontal string
-    if (sc.hasStringRight) {
-      var wallX = Math.min(width - 42, cx + bw / 2 + (isNarrow ? 70 : 105));
-      ctx.strokeStyle = '#64748B';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(wallX, floorY - 82);
-      ctx.lineTo(wallX, floorY);
-      ctx.stroke();
-
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(cx + bw / 2, cy);
-      ctx.lineTo(wallX, cy);
-      ctx.stroke();
-    }
-
-    // 2. Main Object (Ball in air or Block on floor/string)
-    if (sc.inAir) {
-      // Parabolic motion arc hint
+    // 2. Main Object (Airborne Ball / Tilted Block on Slope / Upright Block)
+    if (isAir) {
       ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
@@ -176,7 +251,6 @@
       ctx.fill();
       ctx.stroke();
 
-      // Naive misconception in 0%: phantom "投げた力？" arrow!
       if (everydayAlpha > 0.05) {
         ctx.save();
         ctx.globalAlpha = everydayAlpha;
@@ -185,6 +259,30 @@
         ctx.font = '600 11px "Noto Sans JP", sans-serif';
         ctx.textAlign = 'left';
         ctx.fillText('投げた勢いの力？（← 触れていない！）', cx + 44, cy - 46);
+        ctx.restore();
+      }
+    } else if (isSlope) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(-SLOPE_RAD);
+      ctx.fillStyle = M.mixRGB([214, 184, 146], [241, 245, 249], teacherAlpha);
+      ctx.strokeStyle = '#16243D';
+      ctx.lineWidth = 2;
+      D.roundRect(ctx, -bw / 2, -bh / 2, bw, bh, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      if (everydayAlpha > 0.05) {
+        ctx.save();
+        ctx.globalAlpha = everydayAlpha;
+        D.pillLabel(
+          ctx,
+          '糸で支えられて静止中：どんな力がいくつはたらいている？',
+          isNarrow ? width * 0.5 : cx + 30,
+          Math.min(height - 16, cy + bh + 62),
+          { bg: 'rgba(255, 251, 235, 0.94)', border: '#F59E0B', color: '#B45309', size: isNarrow ? 10 : 11 }
+        );
         ctx.restore();
       }
     } else {
@@ -201,7 +299,10 @@
       ctx.save();
       ctx.globalAlpha = teacherAlpha;
 
-      // Step 1: Gravity mg (always present, non-contact!)
+      // Exact force scale so equilibrium vectors match physically!
+      var mgLen = isSlope ? 68 : 58;
+
+      // Step 1: Non-contact Gravity mg (always straight down)
       var gAlpha = M.smoothstep(0.05, 0.45, phys.t);
       if (gAlpha > 0.02) {
         ctx.save();
@@ -211,27 +312,31 @@
         ctx.arc(cx, cy, 4, 0, Math.PI * 2);
         ctx.fill();
 
-        D.arrow(ctx, cx, cy, cx, cy + 56, { color: '#D9483B', lineWidth: 2.8, headLen: 10, headWidth: 6.5 });
-        D.mathLabel(ctx, 'mg', '', cx - 8, cy + 44, { color: '#C83226', size: 13, align: 'right', suffix: '（①重力）' });
+        D.arrow(ctx, cx, cy, cx, cy + mgLen, { color: '#D9483B', lineWidth: 2.8, headLen: 10, headWidth: 6.5 });
+        D.mathLabel(ctx, 'mg', '', cx - 8, cy + mgLen * 0.78, { color: '#C83226', size: 13, align: 'right', suffix: '（①重力）' });
         ctx.restore();
       }
 
-      // Step 2: Boundary Contact Scanning Ring!
-      var rx = sc.inAir ? 25 : bw / 2 + 8;
-      var ry = sc.inAir ? 25 : bh / 2 + 8;
+      // Step 2: Boundary Contact Scanning Ring (tilted with block on slope!)
+      var rx = isAir ? 25 : bw / 2 + 9;
+      var ry = isAir ? 25 : bh / 2 + 9;
+      var ringRot = isSlope ? -SLOPE_RAD : 0;
 
-      ctx.strokeStyle = 'rgba(37, 99, 235, 0.40)';
+      ctx.strokeStyle = 'rgba(37, 99, 235, 0.42)';
       ctx.lineWidth = 1.6;
       ctx.setLineDash([5, 4]);
       ctx.beginPath();
-      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, cy, rx, ry, ringRot, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Moving scanner beacon around boundary during scan phase
+      // Moving scanner laser beacon aligned with the ellipse (rotated by ringRot if on slope)
       if (phys.scanProgress > 0 && phys.scanProgress < 1) {
-        var bx = cx + Math.cos(phys.scanAngle) * rx;
-        var by = cy + Math.sin(phys.scanAngle) * ry;
+        var lx = Math.cos(phys.scanAngle) * rx;
+        var ly = Math.sin(phys.scanAngle) * ry;
+        var bx = isSlope ? (cx + lx * cosT + ly * sinT) : (cx + lx);
+        var by = isSlope ? (cy - lx * sinT + ly * cosT) : (cy + ly);
+
         ctx.fillStyle = 'rgba(37, 99, 235, 0.25)';
         ctx.beginPath();
         ctx.arc(bx, by, 10, 0, Math.PI * 2);
@@ -242,32 +347,56 @@
         ctx.fill();
       }
 
-      // Reveal each real contact force as the scan passes its contact point
-      sc.contacts.forEach(function (c, idx) {
-        var revealAt = 0.2 + idx * 0.28;
-        var cAlpha = M.smoothstep(revealAt, revealAt + 0.22, phys.scanProgress);
+      // Reveal each real contact force right as the laser crosses its contact point
+      sc.contacts.forEach(function (c) {
+        var cAlpha = M.smoothstep(c.revealAt, c.revealAt + 0.16, phys.scanProgress);
         if (cAlpha <= 0.02) return;
 
         ctx.save();
         ctx.globalAlpha *= cAlpha;
 
-        var px = cx, py = cy, ax = cx, ay = cy;
-        if (c.side === 'bottom') {
-          px = cx; py = floorY;
-          ax = cx; ay = floorY - 56;
+        var px = cx, py = cy, ax = cx, ay = cy, lblX = cx, lblY = cy, align = 'left';
+
+        if (c.side === 'slope-right') {
+          // Contact with taut string on upper-right face: T = mg sinθ parallel up-slope
+          var tLen = mgLen * sinT;
+          px = cx + (bw / 2) * cosT;
+          py = cy - (bw / 2) * sinT;
+          ax = px + cosT * tLen;
+          ay = py - sinT * tLen;
+          lblX = ax + 6;
+          lblY = ay - 12;
+          align = 'left';
+        } else if (c.side === 'slope-bottom') {
+          // Contact with smooth slope on bottom face: N = mg cosθ perpendicular up-left
+          var nLen = mgLen * cosT;
+          px = cx + (bh / 2) * sinT;
+          py = cy + (bh / 2) * cosT;
+          ax = px - sinT * nLen;
+          ay = py - cosT * nLen;
+          lblX = ax - 8;
+          lblY = ay - 4;
+          align = 'right';
+        } else if (c.side === 'bottom') {
+          px = cx;
+          py = floorY;
+          ax = cx;
+          ay = floorY - mgLen;
+          lblX = ax + 9;
+          lblY = ay + 6;
+          align = 'left';
         } else if (c.side === 'top') {
-          px = cx; py = cy - bh / 2;
-          ax = cx; ay = py - 52;
-        } else if (c.side === 'right') {
-          px = cx + bw / 2; py = cy;
-          ax = px + 54; ay = cy;
-        } else if (c.side === 'bottom-left') {
-          px = cx - 8; py = floorY - 1;
-          ax = px - 52; ay = py;
+          px = cx;
+          py = cy - bh / 2;
+          ax = cx;
+          ay = py - mgLen;
+          lblX = ax + 9;
+          lblY = ay + 12;
+          align = 'left';
         }
 
-        // Glowing contact point node!
-        ctx.fillStyle = 'rgba(217, 72, 59, 0.20)';
+        // Glowing contact point node
+        ctx.fillStyle = 'rgba(217, 72, 59, 0.22)';
         ctx.beginPath();
         ctx.arc(px, py, 9, 0, Math.PI * 2);
         ctx.fill();
@@ -277,10 +406,6 @@
         ctx.fill();
 
         D.arrow(ctx, px, py, ax, ay, { color: c.color, lineWidth: 2.7, headLen: 9.5, headWidth: 6 });
-
-        var lblX = c.side === 'right' ? ax + 6 : c.side === 'bottom-left' ? ax - 6 : ax + 8;
-        var lblY = c.side === 'bottom' ? ay + 8 : c.side === 'top' ? ay + 12 : ay - 12;
-        var align = c.side === 'bottom-left' ? 'right' : 'left';
         D.mathLabel(ctx, c.label, '', lblX, lblY, { color: c.color, size: 13, align: align, suffix: '（' + c.name + '）' });
 
         ctx.restore();
@@ -288,12 +413,14 @@
 
       // Right-hand Checklist Card (Desktop)
       if (!isNarrow) {
-        var cardX = width - 218;
+        var cardW = 210;
+        var cardX = width - cardW - 16;
         var cardY = 48;
+        var cardH = 86 + Math.max(1, sc.contacts.length) * 18;
         ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
         ctx.strokeStyle = '#E2E8F0';
         ctx.lineWidth = 1;
-        D.roundRect(ctx, cardX, cardY, 200, 118, 10);
+        D.roundRect(ctx, cardX, cardY, cardW, cardH, 10);
         ctx.fill();
         ctx.stroke();
 
@@ -308,7 +435,7 @@
         ctx.fillText('① 非接触：重力 mg（必ずある）', cardX + 12, cardY + 32);
 
         ctx.fillStyle = '#1D4ED8';
-        ctx.fillText('② 接触点スキャン（' + sc.contacts.length + '個）', cardX + 12, cardY + 52);
+        ctx.fillText('② 接触点スキャン（' + sc.contacts.length + 'か所）', cardX + 12, cardY + 52);
 
         ctx.fillStyle = '#475569';
         ctx.font = '500 10px "Noto Sans JP", sans-serif';
@@ -316,7 +443,7 @@
           ctx.fillText('・触れている物体なし → 重力のみ！', cardX + 14, cardY + 72);
         } else {
           sc.contacts.forEach(function (ct, i) {
-            ctx.fillText('・' + ct.name + ' → ' + ct.force, cardX + 14, cardY + 70 + i * 15);
+            ctx.fillText('・' + ct.name + ' → ' + ct.force, cardX + 14, cardY + 72 + i * 16);
           });
         }
       }
@@ -402,7 +529,7 @@
         return {
           tone: 'teacher',
           text: '合言葉',
-          html: sc.inAir
+          html: sc.type === 'thrown-air'
             ? '空中のボールは接触点 0 個！だからはたらく力は <span class="text-vermilion">重力 mg の1本だけ</span>'
             : '鉄則：<span class="text-vermilion">①重力</span> ＋ <span class="text-cobalt">②触れている物体（' + sc.contacts.length + 'か所）</span> 以外の力は絶対に存在しない'
         };
